@@ -14,6 +14,7 @@ function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
     { name: 'Home', path: '/' },
     { name: 'About', path: '/about' },
     { name: 'Products', path: '/products' },
+    { name: 'Dashboard', path: '/admin-panel' },
     { name: 'Contact', path: '/contact' },
   ];
 
@@ -41,25 +42,14 @@ function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
               to={link.path}
               onClick={onClose}
               className={({ isActive }) => 
-                `text-lg font-medium ${isActive ? 'text-primary' : 'text-text'}`
+                `text-lg font-medium ${isActive ? 'text-primary' : 'text-text'} ${
+                  link.name === 'Dashboard' ? 'text-accent font-semibold' : ''
+                }`
               }
             >
               {link.name}
             </NavLink>
           ))}
-          
-          {user?.role === 'admin' && (
-            <NavLink
-              to="/admin-panel"
-              onClick={onClose}
-              className={({ isActive }) => 
-                `text-lg font-medium ${isActive ? 'text-primary' : 'text-text'}`
-              }
-            >
-              Admin Panel
-            </NavLink>
-          )}
-          
           <div className="border-t border-gray-200 pt-6">
             {isAuthenticated ? (
               <>

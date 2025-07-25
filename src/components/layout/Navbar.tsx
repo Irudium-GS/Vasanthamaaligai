@@ -23,6 +23,7 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
     { name: 'Home', path: '/' },
     { name: 'About', path: '/about' },
     { name: 'Products', path: '/products' },
+    { name: 'Dashboard', path: '/admin-panel' },
     { name: 'Contact', path: '/contact' },
   ];
 
@@ -76,19 +77,15 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
               <NavLink
                 key={link.path}
                 to={link.path}
-                className={({ isActive }) => `nav-link ${isActive ? 'nav-link-active' : ''}`}
+                className={({ isActive }) => 
+                  `nav-link ${isActive ? 'nav-link-active' : ''} ${
+                    link.name === 'Dashboard' ? 'text-accent font-semibold' : ''
+                  }`
+                }
               >
                 {link.name}
               </NavLink>
             ))}
-            {user?.role === 'admin' && (
-              <NavLink
-                to="/admin-panel"
-                className={({ isActive }) => `nav-link ${isActive ? 'nav-link-active' : ''}`}
-              >
-                Admin Panel
-              </NavLink>
-            )}
           </nav>
 
           <div className="flex items-center space-x-4">

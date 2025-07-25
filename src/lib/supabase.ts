@@ -1,4 +1,2 @@
-// This file is no longer needed as we're using PHP Laravel backend
-// Keeping it empty to avoid import errors during transition
-
+// Supabase is no longer used - pure frontend application
 export const supabase = null;
