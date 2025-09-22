@@ -2,6 +2,10 @@ export interface Product {
   id: string
   name: string
   description: string
+  short_description?: string  // ✅ Add this
+  comparePrice: number;
+  costPrice: number;
+  barcode: string;
   price: number
   category: string
   categoryId?: string
@@ -20,6 +24,7 @@ export interface Product {
   }
   isFeatured?: boolean
 }
+
 
 export interface CartItem {
   product: Product
@@ -123,5 +128,5 @@ export interface WishlistItem {
   user_id: string
   product_id: string
   created_at: string
-  product?: Product
+  product: Product
 }

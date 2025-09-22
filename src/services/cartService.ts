@@ -19,63 +19,59 @@ export const getCartItems = async (userId: string): Promise<CartItem[]> => {
   }
 };
 
-export const addToCart = async (userId: string, productId: string, quantity: number): Promise<void> => {
-  try {
-    const response = await api.cart.addItem(productId, quantity);
-    
-    if (!response.success) {
-      throw new Error(response.message || 'Failed to add item to cart');
-    }
-  } catch (error) {
-    console.error('Error adding to cart:', error);
-    throw error;
+export const addToCart = async (userId: number, productId: string, quantity: number) => {
+  const formData = new FormData()
+  formData.append('user_id', userId.toString())
+  formData.append('product_id', productId)
+  formData.append('quantity', quantity.toString())
+
+  const response = await fetch('http://localhost/MR_LION/backend/add_to_cart.php', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  })
+
+  const result = await response.json()
+  if (result.status !== 'success') {
+    throw new Error(result.message || 'Failed to add to cart')
   }
+
+  return result
+}
+
+
+export const updateCartItemQuantity = async (userId: string, productId: string, quantity: number) => {
+  const formData = new FormData();
+  formData.append('user_id', userId);
+  formData.append('product_id', productId);
+  formData.append('quantity', quantity.toString());
+  await fetch('http://localhost/MR_LION/backend/update_cart_quantity.php', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
 };
 
-export const updateCartItemQuantity = async (userId: string, productId: string, quantity: number): Promise<void> => {
-  try {
-    if (quantity <= 0) {
-      await removeFromCart(userId, productId);
-      return;
-    }
-
-    const response = await api.cart.updateItem(productId, quantity);
-    
-    if (!response.success) {
-      throw new Error(response.message || 'Failed to update cart item');
-    }
-  } catch (error) {
-    console.error('Error updating cart item:', error);
-    throw error;
-  }
+export const removeFromCart = async (userId: string, productId: string) => {
+  const formData = new FormData();
+  formData.append('user_id', userId);
+  formData.append('product_id', productId);
+  await fetch('http://localhost/MR_LION/backend/remove_from_cart.php', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
 };
 
-export const removeFromCart = async (userId: string, productId: string): Promise<void> => {
-  try {
-    const response = await api.cart.removeItem(productId);
-    
-    if (!response.success) {
-      throw new Error(response.message || 'Failed to remove cart item');
-    }
-  } catch (error) {
-    console.error('Error removing from cart:', error);
-    throw error;
-  }
+export const clearCart = async (userId: string) => {
+  const formData = new FormData();
+  formData.append('user_id', userId);
+  await fetch('http://localhost/MR_LION/backend/clear_cart.php', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
 };
-
-export const clearCart = async (userId: string): Promise<void> => {
-  try {
-    const response = await api.cart.clear();
-    
-    if (!response.success) {
-      throw new Error(response.message || 'Failed to clear cart');
-    }
-  } catch (error) {
-    console.error('Error clearing cart:', error);
-    throw error;
-  }
-};
-
 // Transform API product data to frontend format
 const transformProduct = (apiProduct: any): Product => {
   return {

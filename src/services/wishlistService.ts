@@ -1,50 +1,49 @@
-import { api } from './api';
+// import { api } from './api';
 import { Product, WishlistItem } from '../types';
 
-export const getWishlistItems = async (userId: string): Promise<WishlistItem[]> => {
-  try {
-    const response = await api.wishlist.getItems();
-    
-    if (response.success) {
-      return response.data.map((item: any) => ({
-        id: item.id.toString(),
-        user_id: item.user_id.toString(),
-        product_id: item.product_id.toString(),
-        created_at: item.created_at,
-        product: transformProduct(item.product),
-      }));
-    } else {
-      return [];
-    }
-  } catch (error) {
-    console.error('Error fetching wishlist items:', error);
-    return [];
-  }
+export async function getWishlistItems(userId: string): Promise<WishlistItem[]> {
+  const res = await fetch(`http://localhost/MR_LION/backend/get_wishlist.php?user_id=${userId}`, {
+    credentials: 'include',
+  });
+
+  const data = await res.json();
+
+  // ✅ Debug log here
+  console.log('Wishlist fetched from server:', data);
+
+  return data;
+}
+
+
+export const addToWishlist = async (userId: number, productId: number) => {
+  const formData = new FormData();
+  formData.append('user_id', userId.toString());
+  formData.append('product_id', productId.toString());
+
+  const res = await fetch('http://localhost/MR_LION/backend/add_to_wishlist.php', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
+
+  return res.json();
 };
 
-export const addToWishlist = async (userId: string, productId: string): Promise<void> => {
-  try {
-    const response = await api.wishlist.addItem(productId);
-    
-    if (!response.success) {
-      throw new Error(response.message || 'Failed to add item to wishlist');
-    }
-  } catch (error) {
-    console.error('Error adding to wishlist:', error);
-    throw error;
-  }
-};
 
 export const removeFromWishlist = async (userId: string, productId: string): Promise<void> => {
-  try {
-    const response = await api.wishlist.removeItem(productId);
-    
-    if (!response.success) {
-      throw new Error(response.message || 'Failed to remove item from wishlist');
-    }
-  } catch (error) {
-    console.error('Error removing from wishlist:', error);
-    throw error;
+  const formData = new FormData();
+  formData.append('user_id', userId);
+  formData.append('product_id', productId);
+
+  const res = await fetch('http://localhost/MR_LION/backend/remove_from_wishlist.php', {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
+
+  const data = await res.json();
+  if (data.status !== 'success') {
+    throw new Error(data.message || 'Failed to remove from wishlist');
   }
 };
 

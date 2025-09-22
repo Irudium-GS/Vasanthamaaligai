@@ -12,13 +12,15 @@ import {
   Plus,
   Search,
   BarChart3,
-  Calendar,
-  Filter
+  Upload
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { Product, Order, User as UserType } from '../types';
+import { Product, Order } from '../types';
 import { getAllProducts, deleteProduct } from '../services/productService';
 import { getUserOrders } from '../services/paymentService';
+import { getAllUsers, updateUser, deleteUser, getAllOrders, getAdminStats } from "../services/adminService";
+import AdminOrderDetailsModal from "./AdminOrderDetailsModal";
+
 
 function AdminPanelPage() {
   const { user } = useAuth();
@@ -26,10 +28,95 @@ function AdminPanelPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [users, setUsers] = useState<UserType[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
+const [loading, setLoading] = useState(true);
+const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
+const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null);
+const [isModalOpen, setIsModalOpen] = useState(false);
+
+const [users, setUsers] = useState<User[]>([]);
+const [loadingUsers, setLoadingUsers] = useState(true);
+const [errorUsers, setErrorUsers] = useState<string | null>(null);
+
+useEffect(() => {
+  if (activeTab === "users") {
+    fetchUsers();
+  }
+}, [activeTab]);
+
+const handleBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res = await fetch("http://localhost/mr_lion/backend/bulk_upload_products.php", {
+      method: "POST",
+      body: formData,
+      credentials: "include", // keep session
+    });
+
+    const data = await res.json();
+    if (data.status === "success") {
+      alert(`${data.inserted} products uploaded successfully`);
+      getAllProducts(); // refresh product list
+    } else {
+      alert("Error: " + data.message);
+    }
+  } catch (err) {
+    console.error(err);
+    alert("Failed to upload products");
+  }
+};
+const fetchUsers = async () => {
+  try {
+    setLoadingUsers(true);
+    const data = await getAllUsers();
+
+    // Ensure is_active is always a number (0 or 1)
+    const normalized = data.map((u: any) => ({
+      ...u,
+      is_active: Number(u.is_active),
+    }));
+
+    setUsers(normalized);
+  } catch (err) {
+    setErrorUsers(err instanceof Error ? err.message : "Failed to load users");
+  } finally {
+    setLoadingUsers(false);
+  }
+};
+
+const handleToggleStatus = async (user: User) => {
+  try {
+    const newStatus = user.is_active ? 0 : 1;
+    await updateUser({ id: user.id, is_active: newStatus });
+
+    // update only that user in the state
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === user.id ? { ...u, is_active: newStatus } : u
+      )
+    );
+  } catch (err) {
+    alert("Failed to update user status");
+  }
+};
+
+
+
+const handleDeleteUser = async (id: number) => {
+  if (!window.confirm("Are you sure you want to delete this user?")) return;
+  try {
+    await deleteUser(id);
+    setUsers((prev) => prev.filter((u) => u.id !== id));
+  } catch (err) {
+    alert("Failed to delete user");
+  }
+};
+const [stats, setStats] = useState<AdminStats | null>(null);
 
   useEffect(() => {
     // Redirect if not admin
@@ -44,34 +131,37 @@ function AdminPanelPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [productsData, ordersData] = await Promise.all([
-        getAllProducts(),
-        getUserOrders().catch(() => []), // Handle error gracefully
-      ]);
-      
-      setProducts(productsData);
-      setOrders(ordersData);
+     
+  const [productsData, ordersData, statsData] = await Promise.all([
+  getAllProducts(),
+  getAllOrders().catch(() => []),
+  getAdminStats()
+]);
+
+         setProducts(productsData);
+      setOrders(ordersData as Order[]);
+      setStats(statsData);
     } catch (error) {
-      console.error('Error fetching admin data:', error);
+      console.error('Failed to fetch admin data', error);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeleteProduct = async (productId: string) => {
-    if (window.confirm('Are you sure you want to delete this product?')) {
-      try {
-        setDeleteLoading(productId);
-        await deleteProduct(productId);
-        setProducts(products.filter(p => p.id !== productId));
-      } catch (error) {
-        console.error('Error deleting product:', error);
-        alert('Failed to delete product. Please try again.');
-      } finally {
-        setDeleteLoading(null);
-      }
-    }
-  };
+const handleDeleteProduct = async (id: string) => {
+  if (!window.confirm("Are you sure you want to delete this product?")) return;
+
+  try {
+    await deleteProduct(id);
+    alert("Product deleted successfully!");
+    // Refresh product list
+    setProducts(products.filter((p) => p.id !== id));
+  } catch (error: any) {
+    console.error("Error deleting product:", error);
+    alert("Failed to delete product. Please try again.");
+  }
+};
+
 
   const filteredProducts = products.filter(product =>
     product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -79,13 +169,14 @@ function AdminPanelPage() {
     product.sku?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Calculate stats
-  const totalProducts = products.length;
-  const totalOrders = orders.length;
-  const totalRevenue = orders.reduce((sum, order) => sum + order.total_amount, 0);
-  const lowStockProducts = products.filter(p => p.stock <= 5).length;
 
-  if (loading) {
+  // Calculate stats
+  // const totalProducts = products.length;
+  // const totalOrders = orders.length;
+  // const totalRevenue = orders.reduce((sum, order) => sum + order.total_amount, 0);
+  // const lowStockProducts = products.filter(p => p.stock <= 5).length;
+
+  if (loading || !stats) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
@@ -108,7 +199,7 @@ function AdminPanelPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Total Products</p>
-                <p className="text-2xl font-bold text-gray-900">{totalProducts}</p>
+                <p className="text-2xl font-bold text-gray-900">{stats.totalProducts}</p>
               </div>
               <div className="p-3 bg-blue-100 rounded-full">
                 <Package className="w-6 h-6 text-blue-600" />
@@ -120,7 +211,7 @@ function AdminPanelPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Total Orders</p>
-                <p className="text-2xl font-bold text-gray-900">{totalOrders}</p>
+                <p className="text-2xl font-bold text-gray-900">{stats.totalOrders}</p>
               </div>
               <div className="p-3 bg-green-100 rounded-full">
                 <ShoppingCart className="w-6 h-6 text-green-600" />
@@ -132,7 +223,7 @@ function AdminPanelPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Total Revenue</p>
-                <p className="text-2xl font-bold text-gray-900">₹{totalRevenue.toFixed(2)}</p>
+                <p className="text-2xl font-bold text-gray-900">₹{stats.totalRevenue.toFixed(2)}</p>
               </div>
               <div className="p-3 bg-yellow-100 rounded-full">
                 <DollarSign className="w-6 h-6 text-yellow-600" />
@@ -144,7 +235,7 @@ function AdminPanelPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-600">Low Stock</p>
-                <p className="text-2xl font-bold text-gray-900">{lowStockProducts}</p>
+                <p className="text-2xl font-bold text-gray-900">{stats.lowStockProducts}</p>
               </div>
               <div className="p-3 bg-red-100 rounded-full">
                 <TrendingUp className="w-6 h-6 text-red-600" />
@@ -197,7 +288,9 @@ function AdminPanelPage() {
                             </p>
                           </div>
                           <div className="text-right">
-                            <p className="font-medium">₹{order.total_amount.toFixed(2)}</p>
+                           <p className="font-medium">
+  ₹{Number(order.total_amount).toFixed(2)}
+</p>
                             <span className={`text-xs px-2 py-1 rounded-full ${
                               order.status === 'delivered' ? 'bg-green-100 text-green-800' :
                               order.status === 'shipped' ? 'bg-blue-100 text-blue-800' :
@@ -241,6 +334,16 @@ function AdminPanelPage() {
                     <Plus size={20} />
                     Add New Product
                   </button>
+                    <label className="btn btn-secondary flex items-center gap-2 cursor-pointer">
+      <Upload size={20} />
+      Bulk Upload
+      <input
+        type="file"
+        accept=".xlsx,.xls"
+        className="hidden"
+        onChange={handleBulkUpload}
+      />
+    </label>
                 </div>
 
                 {/* Search Bar */}
@@ -272,7 +375,10 @@ function AdminPanelPage() {
                           Category
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Description
+                        Short Description
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Description
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                           Price
@@ -312,8 +418,13 @@ function AdminPanelPage() {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-primary/10 text-primary">
-                              {product.category}
+                              {product.category || 'N/A'}
                             </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="text-sm text-gray-500 max-w-xs truncate">
+                              {product.short_description || 'No description'}
+                            </div>
                           </td>
                           <td className="px-6 py-4">
                             <div className="text-sm text-gray-500 max-w-xs truncate">
@@ -335,10 +446,9 @@ function AdminPanelPage() {
                             </span>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {product.dimensions ? 
-                              `${product.dimensions.length}×${product.dimensions.width}×${product.dimensions.height}` : 
-                              'N/A'
-                            }
+                            {product.dimensions
+    ? `${product.dimensions.length}×${product.dimensions.width}×${product.dimensions.height}`
+    : '0×0×0'}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <div className="flex space-x-2">
@@ -356,6 +466,7 @@ function AdminPanelPage() {
                               >
                                 <Edit2 size={18} />
                               </button>
+
                               <button
                                 onClick={() => handleDeleteProduct(product.id)}
                                 disabled={deleteLoading === product.id}
@@ -373,6 +484,7 @@ function AdminPanelPage() {
                         </tr>
                       ))}
                     </tbody>
+                    
                   </table>
                   
                   {filteredProducts.length === 0 && (
@@ -391,6 +503,8 @@ function AdminPanelPage() {
                       )}
                     </div>
                   )}
+                   {/* Bulk Upload Button */}
+   
                 </div>
               </div>
             )}
@@ -451,17 +565,31 @@ function AdminPanelPage() {
                             </span>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            ₹{order.total_amount.toFixed(2)}
+                            ₹{Number(order.total_amount).toFixed(2)}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button className="text-primary hover:text-primary/80">
-                              View Details
-                            </button>
-                          </td>
+                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+  <button
+    className="text-primary hover:text-primary/80"
+    onClick={() => {
+      setSelectedOrder(order); // 'order' is the current order object
+      setIsModalOpen(true);
+    }}
+  >
+    View Details
+  </button>
+</td>
+
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                  <AdminOrderDetailsModal
+  order={selectedOrder}
+  isOpen={isModalOpen}
+  onClose={() => setIsModalOpen(false)}
+  onUpdateOrder={fetchData} // refresh order list after updating
+/>
+
                   
                   {orders.length === 0 && (
                     <div className="text-center py-12">
@@ -473,14 +601,74 @@ function AdminPanelPage() {
               </div>
             )}
 
-            {activeTab === 'users' && (
-              <div>
-                <h2 className="text-xl font-semibold mb-6">User Management</h2>
-                <div className="bg-white rounded-lg shadow p-6">
-                  <p className="text-gray-500">User management functionality coming soon...</p>
-                </div>
-              </div>
-            )}
+       {activeTab === "users" && (
+  <div>
+    <h2 className="text-xl font-semibold mb-6">User Management</h2>
+
+    <div className="bg-white rounded-lg shadow p-6">
+      {loadingUsers ? (
+        <p className="text-gray-500">Loading users...</p>
+      ) : errorUsers ? (
+        <p className="text-red-500">{errorUsers}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-gray-100 text-left">
+                <th className="p-3 border">ID</th>
+                <th className="p-3 border">Name</th>
+                <th className="p-3 border">Email</th>
+                <th className="p-3 border">Role</th>
+                <th className="p-3 border">Status</th>
+                <th className="p-3 border">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} className="hover:bg-gray-50">
+                  <td className="p-3 border">{u.id}</td>
+                  <td className="p-3 border">{u.name}</td>
+                  <td className="p-3 border">{u.email}</td>
+                  <td className="p-3 border">{u.role}</td>
+                  <td className="p-3 border">
+                    {u.is_active ? (
+                      <span className="px-2 py-1 text-xs rounded bg-green-100 text-green-700">
+                        Active
+                      </span>
+                    ) : (
+                      <span className="px-2 py-1 text-xs rounded bg-red-100 text-red-700">
+                        Inactive
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-3 border space-x-2">
+                  <button
+  onClick={() => handleToggleStatus(u)}
+  className={`px-3 py-1 text-white text-sm rounded ${
+    u.is_active ? "bg-red-500" : "bg-green-500"
+  }`}
+>
+  {u.is_active ? "Deactivate" : "Activate"}
+</button>
+
+                    <button
+                      onClick={() => handleDeleteUser(u.id)}
+                      className="px-3 py-1 bg-red-500 text-white text-sm rounded"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  </div>
+)}
+
+
           </div>
         </div>
       </div>

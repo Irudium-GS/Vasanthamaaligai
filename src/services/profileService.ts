@@ -1,29 +1,33 @@
-// Mock profile service for pure frontend application
-import { UserProfile } from '../types'
+import axios from 'axios'
 
-export const getUserProfile = async (userId: string): Promise<UserProfile | null> => {
-  // Simulate API delay
-  await new Promise(resolve => setTimeout(resolve, 500));
-  
-  // Return mock user profile
-  return {
-    id: userId,
-    name: 'John Doe',
-    email: 'user@example.com',
-    phone: '+91 9876543210',
-    address: '123 Main Street, Apartment 4B',
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    postal_code: '600001',
-    country: 'India',
-    role: 'user'
-  };
-};
+export const getUserProfile = async (userId: number) => {
+  const formData = new FormData()
+  formData.append('user_id', userId.toString())
 
-export const updateUserProfile = async (userId: string, profile: Partial<UserProfile>): Promise<void> => {
-  // Simulate API delay
-  await new Promise(resolve => setTimeout(resolve, 800));
-  
-  // Mock successful update
-  console.log('Profile updated successfully:', profile);
-};
+  // ✅ Append timestamp to prevent caching
+  const res = await axios.post(`http://localhost/MR_LION/backend/get_profile.php?ts=${Date.now()}`, formData, { withCredentials: true })
+  return res.data
+}
+export async function getProductById(id: string | number) {
+  const res = await fetch(`/api/products/${id}`);
+  const data = await res.json();
+  return data;
+}
+export const updateUserProfile = async (userId: number, formDataObj: any) => {
+  const formData = new FormData()
+  Object.entries(formDataObj).forEach(([key, value]) => {
+    formData.append(key, value as string)
+  })
+  formData.append('id', userId.toString())
+
+  const res = await axios.post('http://localhost/MR_LION/backend/update_profile.php', formData, { withCredentials: true })
+  return res.data
+}
+
+export const deleteUserAccount = async (userId: number) => {
+  const formData = new FormData()
+  formData.append('id', userId.toString())
+
+  const res = await axios.post('http://localhost/MR_LION/backend/delete_user.php', formData, { withCredentials: true })
+  return res.data
+}

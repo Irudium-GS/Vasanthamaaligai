@@ -181,11 +181,11 @@ function DashboardPage() {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {product.dimensions ? 
-                      `${product.dimensions.length}×${product.dimensions.width}×${product.dimensions.height}` : 
-                      'N/A'
-                    }
+                    {product.dimensions
+                      ? `${product.dimensions.length}×${product.dimensions.width}×${product.dimensions.height}`
+                      : '0×0×0'}
                   </td>
+
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex space-x-2">
                       <button

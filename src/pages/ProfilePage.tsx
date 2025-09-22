@@ -1,17 +1,23 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
-import { getUserProfile, updateUserProfile } from '../services/profileService';
+import { getUserProfile, updateUserProfile, deleteUserAccount } from '../services/profileService';
 import { UserProfile } from '../types';
-import { Edit2, ShoppingBag, User, Mail, Phone, MapPin, Save, X } from 'lucide-react';
+import {
+  Edit2, ShoppingBag, User, Mail, Phone, MapPin,
+  Save, X, Trash2
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 function ProfilePage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { cartItems } = useCart();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const navigate = useNavigate();
+
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -19,7 +25,7 @@ function ProfilePage() {
     city: '',
     state: '',
     postal_code: '',
-    country: 'India'
+    country: 'India',
   });
 
   useEffect(() => {
@@ -37,7 +43,7 @@ function ProfilePage() {
               city: data.city || '',
               state: data.state || '',
               postal_code: data.postal_code || '',
-              country: data.country || 'India'
+              country: data.country || 'India',
             });
           }
         } catch (error) {
@@ -55,9 +61,24 @@ function ProfilePage() {
     if (user?.id) {
       try {
         setIsSaving(true);
-        await updateUserProfile(user.id, formData);
-        setProfile(prev => ({ ...prev!, ...formData }));
-        setIsEditing(false);
+        const updateRes = await updateUserProfile(user.id, formData);
+
+        if (updateRes.status === 'success') {
+          const refreshedProfile = await getUserProfile(user.id);
+          setProfile(refreshedProfile);
+          setFormData({
+            name: refreshedProfile.name || '',
+            phone: refreshedProfile.phone || '',
+            address: refreshedProfile.address || '',
+            city: refreshedProfile.city || '',
+            state: refreshedProfile.state || '',
+            postal_code: refreshedProfile.postal_code || '',
+            country: refreshedProfile.country || 'India',
+          });
+          setIsEditing(false);
+        } else {
+          alert('Failed to update profile. Please try again.');
+        }
       } catch (error) {
         console.error('Error updating profile:', error);
         alert('Failed to update profile. Please try again.');
@@ -76,29 +97,38 @@ function ProfilePage() {
         city: profile.city || '',
         state: profile.state || '',
         postal_code: profile.postal_code || '',
-        country: profile.country || 'India'
+        country: profile.country || 'India',
       });
     }
     setIsEditing(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    if (window.confirm('Are you sure you want to delete your account?')) {
+      if (user?.id) {
+        try {
+          const res = await deleteUserAccount(user.id);
+          if (res.status === 'success') {
+            alert('Account deleted successfully.');
+            logout();
+            navigate('/');
+          } else {
+            alert(res.message);
+          }
+        } catch (error) {
+          console.error('Error deleting account:', error);
+          alert('Failed to delete account.');
+        }
+      }
+    }
   };
 
   if (isLoading) {
     return (
       <div className="pt-24 pb-16">
         <div className="container-custom">
-          <div className="max-w-4xl mx-auto">
-            <div className="animate-pulse">
-              <div className="h-8 bg-gray-200 rounded w-1/4 mb-4"></div>
-              <div className="h-4 bg-gray-200 rounded w-1/2 mb-8"></div>
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2 space-y-4">
-                  <div className="h-12 bg-gray-200 rounded"></div>
-                  <div className="h-12 bg-gray-200 rounded"></div>
-                  <div className="h-12 bg-gray-200 rounded"></div>
-                </div>
-                <div className="h-64 bg-gray-200 rounded"></div>
-              </div>
-            </div>
+          <div className="max-w-4xl mx-auto text-center">
+            <p>Loading profile...</p>
           </div>
         </div>
       </div>
@@ -122,14 +152,12 @@ function ProfilePage() {
     <div className="pt-24 pb-16 bg-background">
       <div className="container-custom">
         <div className="max-w-4xl mx-auto">
-          {/* Header */}
           <div className="mb-8">
             <h1 className="text-3xl font-heading font-bold mb-2">My Profile</h1>
             <p className="text-gray-600">Manage your account information and preferences</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Profile Information */}
             <div className="lg:col-span-2">
               <div className="bg-white rounded-lg shadow-sm p-6">
                 <div className="flex justify-between items-center mb-6">
@@ -147,174 +175,33 @@ function ProfilePage() {
 
                 {isEditing ? (
                   <form onSubmit={handleSubmit} className="space-y-6">
-                    <div>
-                      <label htmlFor="name" className="form-label flex items-center gap-2">
-                        <User size={16} />
-                        Full Name
-                      </label>
-                      <input
-                        type="text"
-                        id="name"
-                        value={formData.name}
-                        onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                        className="form-input"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="phone" className="form-label flex items-center gap-2">
-                        <Phone size={16} />
-                        Phone Number
-                      </label>
-                      <input
-                        type="tel"
-                        id="phone"
-                        value={formData.phone}
-                        onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                        className="form-input"
-                        placeholder="Enter your phone number"
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="address" className="form-label flex items-center gap-2">
-                        <MapPin size={16} />
-                        Address
-                      </label>
-                      <textarea
-                        id="address"
-                        value={formData.address}
-                        onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
-                        rows={3}
-                        className="form-input resize-none"
-                        placeholder="Enter your full address"
-                      ></textarea>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label html For="city" className="form-label">City</label>
-                        <input
-                          type="text"
-                          id="city"
-                          value={formData.city}
-                          onChange={(e) => setFormData(prev => ({ ...prev, city: e.target.value }))}
-                          className="form-input"
-                          placeholder="Enter your city"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="state" className="form-label">State</label>
-                        <input
-                          type="text"
-                          id="state"
-                          value={formData.state}
-                          onChange={(e) => setFormData(prev => ({ ...prev, state: e.target.value }))}
-                          className="form-input"
-                          placeholder="Enter your state"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="postal_code" className="form-label">Postal Code</label>
-                        <input
-                          type="text"
-                          id="postal_code"
-                          value={formData.postal_code}
-                          onChange={(e) => setFormData(prev => ({ ...prev, postal_code: e.target.value }))}
-                          className="form-input"
-                          placeholder="Enter postal code"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="country" className="form-label">Country</label>
-                        <input
-                          type="text"
-                          id="country"
-                          value={formData.country}
-                          onChange={(e) => setFormData(prev => ({ ...prev, country: e.target.value }))}
-                          className="form-input"
-                        />
-                      </div>
-                    </div>
+                    <InputField label="Full Name" icon={User} id="name" value={formData.name} onChange={setFormData} />
+                    <InputField label="Phone Number" icon={Phone} id="phone" value={formData.phone} onChange={setFormData} />
+                    <TextareaField label="Address" icon={MapPin} id="address" value={formData.address} onChange={setFormData} />
+                    <InputGrid formData={formData} setFormData={setFormData} />
 
                     <div className="flex justify-end gap-4">
-                      <button
-                        type="button"
-                        onClick={handleCancel}
-                        className="btn btn-outline flex items-center gap-2"
-                        disabled={isSaving}
-                      >
-                        <X size={18} />
-                        Cancel
+                      <button type="button" onClick={handleCancel} className="btn btn-outline flex items-center gap-2" disabled={isSaving}>
+                        <X size={18} /> Cancel
                       </button>
-                      <button 
-                        type="submit" 
-                        className="btn btn-primary flex items-center gap-2"
-                        disabled={isSaving}
-                      >
-                        <Save size={18} />
-                        {isSaving ? 'Saving...' : 'Save Changes'}
+                      <button type="submit" className="btn btn-primary flex items-center gap-2" disabled={isSaving}>
+                        <Save size={18} /> {isSaving ? 'Saving...' : 'Save Changes'}
                       </button>
                     </div>
                   </form>
                 ) : (
                   <div className="space-y-6">
-                    <div className="flex items-start gap-3">
-                      <User size={20} className="text-gray-400 mt-1" />
-                      <div>
-                        <h3 className="text-sm font-medium text-gray-500">Full Name</h3>
-                        <p className="mt-1 text-gray-900">{profile.name}</p>
-                      </div>
-                    </div>
+                    <DisplayField label="Full Name" icon={User} value={profile.name} />
+                    <DisplayField label="Phone" icon={Phone} value={profile.phone || 'Not provided'} />
+                    <DisplayField label="Email" icon={Mail} value={profile.email} />
+                    <DisplayField label="Address" icon={MapPin} value={`${profile.address || ''} ${profile.city || ''} ${profile.state || ''} ${profile.postal_code || ''} ${profile.country || ''}`} />
 
-                    <div className="flex items-start gap-3">
-                      <Mail size={20} className="text-gray-400 mt-1" />
-                      <div>
-                        <h3 className="text-sm font-medium text-gray-500">Email Address</h3>
-                        <p className="mt-1 text-gray-900">{profile.email}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <Phone size={20} className="text-gray-400 mt-1" />
-                      <div>
-                        <h3 className="text-sm font-medium text-gray-500">Phone Number</h3>
-                        <p className="mt-1 text-gray-900">{profile.phone || 'Not provided'}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <MapPin size={20} className="text-gray-400 mt-1" />
-                      <div>
-                        <h3 className="text-sm font-medium text-gray-500">Address</h3>
-                        <p className="mt-1 text-gray-900">
-                          {profile.address ? (
-                            <>
-                              {profile.address}
-                              {profile.city && <><br />{profile.city}</>}
-                              {profile.state && <>, {profile.state}</>}
-                              {profile.postal_code && <> {profile.postal_code}</>}
-                              {profile.country && <><br />{profile.country}</>}
-                            </>
-                          ) : (
-                            'Not provided'
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    {profile.role === 'admin' && (
-                      <div className="mt-6 p-4 bg-primary/10 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 bg-primary rounded-full"></div>
-                          <span className="text-sm font-medium text-primary">Administrator Account</span>
-                        </div>
-                      </div>
-                    )}
+                    <button
+                      onClick={handleDeleteAccount}
+                      className="mt-6 w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-md transition-colors font-medium flex items-center gap-2"
+                    >
+                      <Trash2 size={16} /> Delete Account
+                    </button>
                   </div>
                 )}
               </div>
@@ -383,18 +270,24 @@ function ProfilePage() {
               <div className="bg-white rounded-lg shadow-sm p-6">
                 <h3 className="text-lg font-heading font-semibold mb-4">Quick Actions</h3>
                 <div className="space-y-2">
-                  <button className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors">
+                <button
+  onClick={() => navigate("/orders")}
+  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors"
+>
                     Order History
                   </button>
-                  <button className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors">
+                  <button
+                    onClick={() => navigate('/wishlist')}
+                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors"
+                  >
                     Wishlist
                   </button>
-                  <button className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors">
+                  <button onClick={() => navigate('/contact')} className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-md transition-colors">
                     Support Center
                   </button>
                   {profile.role === 'admin' && (
-                    <button 
-                      onClick={() => window.location.href = '/admin-panel'}
+                    <button
+                      onClick={() => navigate('/admin-panel')}
                       className="w-full text-left px-3 py-2 text-sm text-primary hover:bg-primary/10 rounded-md transition-colors font-medium"
                     >
                       Admin Panel
@@ -409,5 +302,65 @@ function ProfilePage() {
     </div>
   );
 }
+
+const InputField = ({ label, icon: Icon, id, value, onChange }: any) => (
+  <div>
+    <label htmlFor={id} className="form-label flex items-center gap-2">
+      <Icon size={16} /> {label}
+    </label>
+    <input
+      type="text"
+      id={id}
+      value={value}
+      onChange={(e) => onChange((prev: any) => ({ ...prev, [id]: e.target.value }))}
+      className="form-input"
+      required
+    />
+  </div>
+);
+
+const TextareaField = ({ label, icon: Icon, id, value, onChange }: any) => (
+  <div>
+    <label htmlFor={id} className="form-label flex items-center gap-2">
+      <Icon size={16} /> {label}
+    </label>
+    <textarea
+      id={id}
+      value={value}
+      onChange={(e) => onChange((prev: any) => ({ ...prev, [id]: e.target.value }))}
+      rows={3}
+      className="form-input resize-none"
+      placeholder={`Enter your ${label.toLowerCase()}`}
+    ></textarea>
+  </div>
+);
+
+const InputGrid = ({ formData, setFormData }: any) => (
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {['city', 'state', 'postal_code', 'country'].map((field) => (
+      <div key={field}>
+        <label htmlFor={field} className="form-label capitalize">{field.replace('_', ' ')}</label>
+        <input
+          type="text"
+          id={field}
+          value={formData[field]}
+          onChange={(e) => setFormData((prev: any) => ({ ...prev, [field]: e.target.value }))}
+          className="form-input"
+          placeholder={`Enter your ${field.replace('_', ' ')}`}
+        />
+      </div>
+    ))}
+  </div>
+);
+
+const DisplayField = ({ label, icon: Icon, value }: any) => (
+  <div className="flex items-start gap-3">
+    <Icon size={20} className="text-gray-400 mt-1" />
+    <div>
+      <h3 className="text-sm font-medium text-gray-500">{label}</h3>
+      <p className="mt-1 text-gray-900">{value}</p>
+    </div>
+  </div>
+);
 
 export default ProfilePage;

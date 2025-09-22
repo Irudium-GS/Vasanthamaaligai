@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Product, CartItem } from '../types';
 import { useAuth } from './AuthContext';
-import { getCartItems, addToCart as addToCartDB, updateCartItemQuantity, removeFromCart as removeFromCartDB, clearCart as clearCartDB } from '../services/cartService';
 
 interface CartContextType {
   cartItems: CartItem[];
@@ -20,28 +19,43 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
-  // Load cart from database when user is authenticated
   useEffect(() => {
-    if (isAuthenticated && user) {
-      loadCartFromDatabase();
-    } else {
-      // Load from localStorage for non-authenticated users
-      loadCartFromLocalStorage();
+    if (!isLoading) {
+      isAuthenticated && user ? loadCartFromDatabase() : loadCartFromLocalStorage();
     }
-  }, [isAuthenticated, user]);
+  }, [isLoading, isAuthenticated, user]);
 
   const loadCartFromDatabase = async () => {
     if (!user) return;
-    
     try {
       setLoading(true);
-      const items = await getCartItems(user.id);
-      setCartItems(items);
-    } catch (error) {
-      console.error('Error loading cart from database:', error);
-      // Fallback to localStorage
+      const res = await fetch(`http://localhost/MR_LION/backend/get_cart.php?user_id=${user.id}`, {
+        credentials: 'include',
+      });
+      const data = await res.json();
+
+      if (data.status === 'success') {
+        const fetchedItems = data.cart.map((item: any) => ({
+          product: {
+            id: item.product_id,
+            name: item.name,
+            image: item.image,
+            description: item.description,
+            price: parseFloat(item.price),
+            discountPercentage: parseFloat(item.discountPercentage ?? 0),
+            stock: parseInt(item.stock ?? 0),
+            rating: 0,
+            ratingCount: 0,
+          },
+          quantity: parseInt(item.quantity),
+        }));
+
+        setCartItems(fetchedItems);
+      }
+    } catch (err) {
+      console.error('Failed to fetch cart from DB:', err);
       loadCartFromLocalStorage();
     } finally {
       setLoading(false);
@@ -54,36 +68,43 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (storedCart) {
         setCartItems(JSON.parse(storedCart));
       }
-    } catch (error) {
-      console.error('Error loading cart from localStorage:', error);
+    } catch (err) {
+      console.error('Failed to load cart from localStorage:', err);
     }
   };
 
   const saveCartToLocalStorage = (items: CartItem[]) => {
     try {
       localStorage.setItem('cart', JSON.stringify(items));
-    } catch (error) {
-      console.error('Error saving cart to localStorage:', error);
+    } catch (err) {
+      console.error('Failed to save cart:', err);
     }
   };
 
-  const refreshCart = () => {
-    if (isAuthenticated && user) {
-      loadCartFromDatabase();
-    } else {
-      loadCartFromLocalStorage();
-    }
+  const refreshCart = async () => {
+    await loadCartFromDatabase();
   };
 
   const addToCart = async (product: Product, quantity: number) => {
     if (isAuthenticated && user) {
+      const formData = new FormData();
+      formData.append('user_id', user.id);
+      formData.append('product_id', product.id);
+      formData.append('quantity', quantity.toString());
+
       try {
-        await addToCartDB(user.id, product.id, quantity);
-        await loadCartFromDatabase();
-      } catch (error) {
-        console.error('Error adding to cart in database:', error);
-        // Fallback to localStorage
-        addToCartLocalStorage(product, quantity);
+        const res = await fetch('http://localhost/MR_LION/backend/add_to_cart.php', {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+        });
+
+        const result = await res.json();
+        if (result.status === 'success') {
+          await loadCartFromDatabase();
+        }
+      } catch (err) {
+        console.error('Add to cart failed:', err);
       }
     } else {
       addToCartLocalStorage(product, quantity);
@@ -93,44 +114,37 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addToCartLocalStorage = (product: Product, quantity: number) => {
     setCartItems(prevItems => {
       const existingItem = prevItems.find(item => item.product.id === product.id);
-      
-      let newItems;
-      if (existingItem) {
-        newItems = prevItems.map(item => 
-          item.product.id === product.id 
-            ? { ...item, quantity: item.quantity + quantity } 
-            : item
-        );
-      } else {
-        newItems = [...prevItems, { product, quantity }];
-      }
-      
-      saveCartToLocalStorage(newItems);
-      return newItems;
+      const updatedItems = existingItem
+        ? prevItems.map(item =>
+            item.product.id === product.id
+              ? { ...item, quantity: item.quantity + quantity }
+              : item
+          )
+        : [...prevItems, { product, quantity }];
+      saveCartToLocalStorage(updatedItems);
+      return updatedItems;
     });
   };
 
   const removeFromCart = async (productId: string) => {
     if (isAuthenticated && user) {
       try {
-        await removeFromCartDB(user.id, productId);
+        await fetch('http://localhost/MR_LION/backend/remove_from_cart.php', {
+          method: 'POST',
+          body: new URLSearchParams({ user_id: user.id, product_id: productId }),
+          credentials: 'include',
+        });
         await loadCartFromDatabase();
-      } catch (error) {
-        console.error('Error removing from cart in database:', error);
-        // Fallback to localStorage
-        removeFromCartLocalStorage(productId);
+      } catch (err) {
+        console.error('Error removing item:', err);
       }
     } else {
-      removeFromCartLocalStorage(productId);
+      setCartItems(prev => {
+        const updated = prev.filter(item => item.product.id !== productId);
+        saveCartToLocalStorage(updated);
+        return updated;
+      });
     }
-  };
-
-  const removeFromCartLocalStorage = (productId: string) => {
-    setCartItems(prevItems => {
-      const newItems = prevItems.filter(item => item.product.id !== productId);
-      saveCartToLocalStorage(newItems);
-      return newItems;
-    });
   };
 
   const updateQuantity = async (productId: string, quantity: number) => {
@@ -141,48 +155,47 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     if (isAuthenticated && user) {
       try {
-        await updateCartItemQuantity(user.id, productId, quantity);
+        const formData = new FormData();
+        formData.append('user_id', user.id);
+        formData.append('product_id', productId);
+        formData.append('quantity', quantity.toString());
+
+        await fetch('http://localhost/MR_LION/backend/update_cart_quantity.php', {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+        });
+
         await loadCartFromDatabase();
-      } catch (error) {
-        console.error('Error updating cart quantity in database:', error);
-        // Fallback to localStorage
-        updateQuantityLocalStorage(productId, quantity);
+      } catch (err) {
+        console.error('Failed to update quantity:', err);
       }
     } else {
-      updateQuantityLocalStorage(productId, quantity);
-    }
-  };
-
-  const updateQuantityLocalStorage = (productId: string, quantity: number) => {
-    setCartItems(prevItems => {
-      const newItems = prevItems.map(item => 
-        item.product.id === productId 
-          ? { ...item, quantity } 
-          : item
+      setCartItems(prev =>
+        prev.map(item =>
+          item.product.id === productId ? { ...item, quantity } : item
+        )
       );
-      saveCartToLocalStorage(newItems);
-      return newItems;
-    });
+    }
   };
 
   const clearCart = async () => {
     if (isAuthenticated && user) {
       try {
-        await clearCartDB(user.id);
-        setCartItems([]);
-      } catch (error) {
-        console.error('Error clearing cart in database:', error);
-        // Fallback to localStorage
-        clearCartLocalStorage();
+        const res = await fetch('http://localhost/MR_LION/backend/clear_cart.php', {
+          method: 'POST',
+          body: new URLSearchParams({ user_id: user.id }),
+          credentials: 'include',
+        });
+        const result = await res.json();
+        if (result.status === 'success') setCartItems([]);
+      } catch (err) {
+        console.error('Failed to clear cart:', err);
       }
     } else {
-      clearCartLocalStorage();
+      setCartItems([]);
+      localStorage.removeItem('cart');
     }
-  };
-
-  const clearCartLocalStorage = () => {
-    setCartItems([]);
-    localStorage.removeItem('cart');
   };
 
   const getCartTotal = () => {
@@ -190,7 +203,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const price = item.product.discountPercentage > 0
         ? item.product.price * (1 - item.product.discountPercentage / 100)
         : item.product.price;
-      
       return total + price * item.quantity;
     }, 0);
   };
@@ -220,8 +232,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
 export function useCart() {
   const context = useContext(CartContext);
-  if (context === undefined) {
-    throw new Error('useCart must be used within a CartProvider');
-  }
+  if (!context) throw new Error('useCart must be used within a CartProvider');
   return context;
 }

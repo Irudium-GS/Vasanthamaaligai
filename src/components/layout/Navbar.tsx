@@ -37,6 +37,11 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
     }
   }, [isMobileMenuOpen]);
 
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
   return (
     <header 
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
@@ -73,32 +78,36 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
           </Link>
 
           <nav className="hidden md:flex items-center space-x-8">
-            {navLinks.map((link) => (
-              <NavLink
-                key={link.path}
-                to={link.path}
-                className={({ isActive }) => 
-                  `nav-link ${isActive ? 'nav-link-active' : ''} ${
-                    link.name === 'Dashboard' ? 'text-accent font-semibold' : ''
-                  }`
-                }
-              >
-                {link.name}
-              </NavLink>
-            ))}
+            {navLinks.map((link) => {
+  if (link.name === 'Dashboard' && user?.role !== 'admin') return null;
+
+  return (
+    <NavLink
+      key={link.path}
+      to={link.path}
+      className={({ isActive }) =>
+        `nav-link ${isActive ? 'nav-link-active' : ''} ${
+          link.name === 'Dashboard' ? 'text-accent font-semibold' : ''
+        }`
+      }
+    >
+      {link.name}
+    </NavLink>
+  );
+})}
           </nav>
 
           <div className="flex items-center space-x-4">
-            <button 
+            <button
               onClick={toggleSearch}
               className="p-2 rounded-full hover:bg-gray-100 transition-colors"
               aria-label="Search"
             >
               <Search size={20} className="text-text" />
             </button>
-            
-            <Link 
-              to="/cart" 
+
+            <Link
+              to="/cart"
               className="p-2 rounded-full hover:bg-gray-100 transition-colors relative"
               aria-label="Cart"
             >
@@ -109,26 +118,33 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
                 </span>
               )}
             </Link>
-            
-            {isAuthenticated ? (
+
+            {isAuthenticated && user ? (
               <div className="relative group">
-                <button 
+                <button
                   className="p-2 rounded-full hover:bg-gray-100 transition-colors"
-                  aria-label="User Account"
+                  aria-label="User Menu"
                 >
                   <User size={20} className="text-text" />
                 </button>
+
                 <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                  {user?.role === 'admin' && (
-                    <Link to="/admin-panel" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                  {user.role === 'admin' && (
+                    <Link
+                      to="/admin-panel"
+                      className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
                       Admin Panel
                     </Link>
                   )}
-                  <Link to="/profile" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                  <Link
+                    to="/profile"
+                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  >
                     My Profile
                   </Link>
-                  <button 
-                    onClick={() => logout()}
+                  <button
+                    onClick={handleLogout}
                     className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
                   >
                     Sign Out
@@ -136,15 +152,15 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
                 </div>
               </div>
             ) : (
-              <Link 
-                to="/login" 
+              <Link
+                to="/login"
                 className="p-2 rounded-full hover:bg-gray-100 transition-colors"
                 aria-label="Login"
               >
                 <User size={20} className="text-text" />
               </Link>
             )}
-            
+
             <button
               onClick={toggleMobileMenu}
               className="md:hidden p-2 rounded-full hover:bg-gray-100 transition-colors"
@@ -155,7 +171,7 @@ function Navbar({ isScrolled, toggleMobileMenu, isMobileMenuOpen }: NavbarProps)
           </div>
         </div>
 
-        <div 
+        <div
           className={`overflow-hidden transition-all duration-300 ${
             isSearchOpen ? 'h-16 opacity-100 mt-2' : 'h-0 opacity-0'
           }`}
